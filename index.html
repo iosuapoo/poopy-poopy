@@ -1,0 +1,1894 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>MOGGING SIMULATOR 3D // LIFT & GROW</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Orbitron:wght@600;800;900&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        :root {
+            --bg-dark: #070913;
+            --cyan: #00f3ff;
+            --magenta: #ff007f;
+            --gold: #ffd700;
+            --green: #00ff88;
+            --panel-bg: rgba(12, 16, 30, 0.9);
+            --border-glow: rgba(0, 243, 255, 0.35);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: #ffffff;
+            font-family: 'Space Grotesk', sans-serif;
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        #gameCanvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            z-index: 1;
+        }
+
+        /* HUD Layer */
+        #hud {
+            position: fixed;
+            inset: 0;
+            z-index: 10;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 12px 16px;
+        }
+
+        .interactive {
+            pointer-events: auto;
+        }
+
+        /* Top Stats Bar */
+        .top-bar {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 10px;
+            width: 100%;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .stat-cluster {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .stat-pill {
+            background: var(--panel-bg);
+            border: 1.5px solid rgba(255, 255, 255, 0.16);
+            border-radius: 14px;
+            padding: 8px 14px;
+            backdrop-filter: blur(8px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+            display: flex;
+            flex-direction: column;
+            min-width: 105px;
+        }
+
+        .stat-pill.wins { border-color: var(--gold); }
+        .stat-pill.power { border-color: var(--cyan); }
+        .stat-pill.height { border-color: var(--green); }
+        .stat-pill.stage { border-color: var(--magenta); }
+
+        .pill-label {
+            font-size: 0.65rem;
+            font-weight: 700;
+            letter-spacing: 1px;
+            color: #94a3b8;
+            text-transform: uppercase;
+        }
+
+        .pill-value {
+            font-family: 'Orbitron', sans-serif;
+            font-weight: 900;
+            font-size: clamp(0.95rem, 2.2vw, 1.2rem);
+            color: #fff;
+            margin-top: 2px;
+        }
+
+        .stat-pill.wins .pill-value { color: var(--gold); }
+        .stat-pill.power .pill-value { color: var(--cyan); }
+        .stat-pill.height .pill-value { color: var(--green); }
+        .stat-pill.stage .pill-value { color: var(--magenta); }
+
+        /* Action Toolbar (Top Right) */
+        .action-cluster {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .hud-btn {
+            font-family: 'Orbitron', sans-serif;
+            font-weight: 800;
+            font-size: 0.8rem;
+            padding: 10px 14px;
+            border-radius: 12px;
+            border: 1.5px solid rgba(255, 255, 255, 0.25);
+            background: var(--panel-bg);
+            color: #fff;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+            box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+        }
+
+        .hud-btn:hover {
+            transform: translateY(-2px);
+            border-color: var(--cyan);
+        }
+
+        .hud-btn.shop-btn {
+            border-color: var(--gold);
+            color: var(--gold);
+            background: linear-gradient(135deg, rgba(30, 25, 10, 0.92), rgba(15, 18, 30, 0.92));
+        }
+
+        .hud-btn.stage-btn {
+            border-color: var(--magenta);
+            background: linear-gradient(135deg, rgba(255, 0, 127, 0.28), rgba(15, 18, 30, 0.92));
+        }
+
+        /* Center Context Prompt */
+        #zonePrompt {
+            align-self: center;
+            background: rgba(10, 14, 28, 0.88);
+            border: 1.5px solid var(--cyan);
+            border-radius: 999px;
+            padding: 8px 20px;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.85rem;
+            font-weight: 800;
+            color: #fff;
+            box-shadow: 0 0 20px rgba(0, 243, 255, 0.3);
+            opacity: 0;
+            transform: translateY(-8px);
+            transition: opacity 0.2s ease, transform 0.2s ease;
+            text-align: center;
+        }
+
+        #zonePrompt.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* Prominent Top-Center Stage Banner */
+        #stageBanner {
+            align-self: center;
+            background: linear-gradient(135deg, rgba(255, 0, 127, 0.28), rgba(12, 16, 30, 0.92));
+            border: 2px solid var(--magenta);
+            border-radius: 16px;
+            padding: 8px 22px;
+            text-align: center;
+            box-shadow: 0 6px 24px rgba(255, 0, 127, 0.35);
+            backdrop-filter: blur(8px);
+        }
+
+        #stageBannerTitle {
+            font-family: 'Anton', sans-serif;
+            font-size: clamp(1.1rem, 2.8vw, 1.55rem);
+            letter-spacing: 1.5px;
+            color: #ffffff;
+            text-shadow: 0 0 12px rgba(255, 0, 127, 0.8);
+        }
+
+        #stageBannerSub {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.72rem;
+            font-weight: 800;
+            color: var(--gold);
+            letter-spacing: 1px;
+        }
+
+        /* Bottom Controls */
+        .bottom-bar {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        .lift-controls-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            width: 100%;
+        }
+
+        #liftBtn {
+            background: linear-gradient(135deg, #00f3ff, #0077ff);
+            color: #05070e;
+            border: 3px solid #ffffff;
+            border-radius: 18px;
+            padding: 14px 28px;
+            font-family: 'Anton', sans-serif;
+            font-size: clamp(1.1rem, 3vw, 1.45rem);
+            letter-spacing: 1.2px;
+            box-shadow: 0 8px 28px rgba(0, 243, 255, 0.45);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        /* Mog Battle Face-Off Overlay HUD */
+        #battle-hud {
+            position: fixed;
+            inset: 0;
+            z-index: 20;
+            pointer-events: none;
+            display: none;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 18px;
+            background: radial-gradient(circle at center, transparent 45%, rgba(5, 7, 15, 0.75) 100%);
+        }
+
+        #battle-hud.active {
+            display: flex;
+        }
+
+        .battle-top {
+            max-width: 820px;
+            width: 100%;
+            margin: 0 auto;
+            background: rgba(10, 14, 28, 0.92);
+            border: 2px solid var(--magenta);
+            border-radius: 20px;
+            padding: 14px 20px;
+            box-shadow: 0 10px 35px rgba(0,0,0,0.8);
+        }
+
+        .battle-names {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-family: 'Orbitron', sans-serif;
+            font-weight: 900;
+            font-size: clamp(0.8rem, 2.4vw, 1.05rem);
+            margin-bottom: 8px;
+        }
+
+        .tug-bar {
+            width: 100%;
+            height: 26px;
+            background: #1a1025;
+            border-radius: 13px;
+            border: 2px solid #fff;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .tug-rival {
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(90deg, #9d00ff, var(--magenta));
+        }
+
+        .tug-player {
+            position: absolute;
+            top: 0;
+            left: 0;
+            height: 100%;
+            width: 50%;
+            background: linear-gradient(90deg, #0077ff, var(--cyan));
+            border-right: 3px solid #fff;
+            transition: width 0.08s linear;
+        }
+
+        .battle-bottom {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+
+        #mogMashBtn {
+            pointer-events: auto;
+            background: linear-gradient(135deg, var(--gold), #ff8800);
+            color: #05070e;
+            border: 4px solid #ffffff;
+            border-radius: 22px;
+            padding: 18px 36px;
+            font-family: 'Anton', sans-serif;
+            font-size: clamp(1.5rem, 4.5vw, 2.2rem);
+            letter-spacing: 2px;
+            cursor: pointer;
+            box-shadow: 0 0 35px rgba(255, 215, 0, 0.85);
+            animation: pulseBtn 0.35s infinite alternate;
+        }
+
+        #mogMashBtn:active {
+            transform: scale(0.92);
+        }
+
+        @keyframes pulseBtn {
+            from { transform: scale(1); }
+            to { transform: scale(1.05); }
+        }
+
+        /* Modals (Start, Stage Selector, Victory/Defeat) */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 40;
+            background: rgba(5, 8, 18, 0.85);
+            backdrop-filter: blur(8px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+
+        .modal-backdrop.active {
+            display: flex;
+        }
+
+        .modal-card {
+            background: #0e1324;
+            border: 2px solid var(--border-glow);
+            border-radius: 24px;
+            padding: clamp(18px, 4vw, 30px);
+            max-width: 760px;
+            width: 100%;
+            max-height: 88vh;
+            overflow-y: auto;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.9);
+            text-align: center;
+        }
+
+        .modal-title {
+            font-family: 'Anton', sans-serif;
+            font-size: clamp(2rem, 5vw, 3.2rem);
+            letter-spacing: 1.5px;
+            background: linear-gradient(180deg, #ffffff 20%, var(--cyan) 65%, var(--magenta) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 6px;
+        }
+
+        .modal-sub {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.85rem;
+            color: var(--gold);
+            letter-spacing: 2px;
+            margin-bottom: 18px;
+        }
+
+        .grid-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 12px;
+            margin: 16px 0;
+            text-align: left;
+        }
+
+        .item-card {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1.5px solid rgba(255, 255, 255, 0.12);
+            border-radius: 16px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .item-card.equipped {
+            border-color: var(--green);
+            background: rgba(0, 255, 136, 0.07);
+        }
+
+        .item-card h4 {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.9rem;
+            color: #fff;
+        }
+
+        .item-card p {
+            font-size: 0.8rem;
+            color: #94a3b8;
+            line-height: 1.35;
+        }
+
+        .card-action-btn {
+            width: 100%;
+            padding: 9px 12px;
+            border-radius: 10px;
+            border: 1.5px solid var(--gold);
+            background: rgba(255, 215, 0, 0.14);
+            color: var(--gold);
+            font-family: 'Orbitron', sans-serif;
+            font-weight: 800;
+            font-size: 0.78rem;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .card-action-btn:hover:not(:disabled) {
+            background: var(--gold);
+            color: #05070e;
+        }
+
+        .card-action-btn:disabled {
+            opacity: 0.4;
+            border-color: #64748b;
+            color: #94a3b8;
+            cursor: not-allowed;
+        }
+
+        .primary-cta {
+            font-family: 'Orbitron', sans-serif;
+            font-weight: 900;
+            font-size: 1rem;
+            padding: 14px 28px;
+            border-radius: 14px;
+            border: none;
+            background: linear-gradient(135deg, var(--cyan), #0077ff);
+            color: #05070e;
+            cursor: pointer;
+            margin-top: 10px;
+            box-shadow: 0 6px 25px rgba(0, 243, 255, 0.45);
+        }
+
+        /* Floating 3D-projected Popups */
+        #popup-container {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 15;
+            overflow: hidden;
+        }
+
+        .float-popup {
+            position: absolute;
+            font-family: 'Anton', sans-serif;
+            font-size: 1.35rem;
+            letter-spacing: 1px;
+            text-shadow: 0 2px 6px #000, 0 0 10px rgba(0,0,0,0.9);
+            transform: translate(-50%, -50%);
+            animation: floatUpFade 0.95s ease-out forwards;
+            white-space: nowrap;
+        }
+
+        @keyframes floatUpFade {
+            0% { opacity: 1; transform: translate(-50%, -50%) scale(0.8); }
+            25% { opacity: 1; transform: translate(-50%, -85%) scale(1.12); }
+            100% { opacity: 0; transform: translate(-50%, -170%) scale(0.95); }
+        }
+
+        /* Mobile Joystick */
+        #mobile-joy {
+            position: fixed;
+            bottom: 92px;
+            left: 18px;
+            width: 104px;
+            height: 104px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.07);
+            border: 2px solid rgba(0, 243, 255, 0.35);
+            z-index: 14;
+            display: none;
+            touch-action: none;
+        }
+
+        #mobile-knob {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 42px;
+            height: 42px;
+            margin: -21px 0 0 -21px;
+            border-radius: 50%;
+            background: rgba(0, 243, 255, 0.65);
+            border: 2px solid #fff;
+        }
+
+        @media (pointer: coarse) {
+            #mobile-joy { display: block; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D Three.js Canvas -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Floating Popups Layer -->
+    <div id="popup-container"></div>
+
+    <!-- Main 3D Hub HUD -->
+    <div id="hud">
+        <div class="top-bar">
+            <div class="stat-cluster interactive">
+                <div class="stat-pill wins">
+                    <span class="pill-label">🏆 WINS</span>
+                    <span class="pill-value" id="hudWins">0</span>
+                </div>
+                <div class="stat-pill power">
+                    <span class="pill-label">⚡ MOG POWER</span>
+                    <span class="pill-value" id="hudPower">10</span>
+                </div>
+                <div class="stat-pill height">
+                    <span class="pill-label">📏 HEIGHT</span>
+                    <span class="pill-value" id="hudHeight">5'6"</span>
+                </div>
+                <div class="stat-pill stage">
+                    <span class="pill-label">🏟️ ACTIVE STAGE</span>
+                    <span class="pill-value" id="hudStage">STAGE 1</span>
+                </div>
+            </div>
+
+            <div class="action-cluster interactive">
+                <button class="hud-btn stage-btn" id="openStagesBtn">🏟️ SELECT STAGE</button>
+                <button class="hud-btn" id="muteBtn" title="Toggle Sound">🔊</button>
+            </div>
+        </div>
+
+        <div id="stageBanner">
+            <div id="stageBannerTitle">STAGE 1: SKIBIDI ROOKIE</div>
+            <div id="stageBannerSub">TARGET: 5'9" • 35 PWR • REWARD: +1 WIN 🏆</div>
+        </div>
+
+        <div id="zonePrompt">Walk onto the 3D Weight Pad to automatically lift weights!</div>
+
+        <div class="bottom-bar">
+            <div class="lift-controls-row interactive">
+                <button id="liftBtn" disabled style="opacity: 0.85; cursor: default;">🏋️ STEP ONTO WEIGHT ZONE TO LIFT (<span id="equippedWeightTag">5 KG DUMBBELL</span>)</button>
+                <button class="hud-btn" id="exitWeightBtn" style="display: none; border-color: #ff007f; color: #ff007f; padding: 14px 18px; font-size: 0.9rem;">
+                    🚪 EXIT WEIGHTS (E)
+                </button>
+                <button class="hud-btn shop-btn" id="floorInteractBtn" style="display: none; padding: 14px 18px; font-size: 0.9rem;">
+                    ⬆️ BUY UPGRADE (E)
+                </button>
+                <button class="hud-btn stage-btn" id="quickChallengeBtn" style="padding: 14px 18px; font-size: 0.9rem;">
+                    ⚔️ MOG STAGE <span id="quickStageNum">1</span> BOSS
+                </button>
+            </div>
+            <div style="font-size: 0.72rem; color: #94a3b8; text-align: center;">
+                Move: <strong>WASD / Arrows</strong> • Step onto <strong>WEIGHT ZONE</strong> (Press <strong>E</strong> to Exit) • Buy Upgrades on <strong>3D Pads (E)</strong>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mobile Virtual Joystick -->
+    <div id="mobile-joy" class="interactive">
+        <div id="mobile-knob"></div>
+    </div>
+
+    <!-- 3rd-Person Mogging Face-Off Battle HUD -->
+    <div id="battle-hud">
+        <div class="battle-top">
+            <div class="battle-names">
+                <span style="color: var(--cyan);" id="battlePlayerInfo">YOU (5'6" • 10 PWR)</span>
+                <span style="color: var(--gold);" id="battleStageTitle">STAGE 1 MOG OFF</span>
+                <span style="color: var(--magenta);" id="battleRivalInfo">GYM BRO (5'10" • 45 PWR)</span>
+            </div>
+            <div class="tug-bar">
+                <div class="tug-rival"></div>
+                <div class="tug-player" id="battleTugFill" style="width: 50%;"></div>
+            </div>
+        </div>
+
+        <div class="battle-bottom">
+            <button id="mogMashBtn">🤫🧏‍♂️ FLEX & MOG! (MASH SPACE / TAP)</button>
+            <div style="font-size: 0.85rem; color: #e2e8f0; font-weight: 700; text-shadow: 0 2px 4px #000;">
+                Taller Height & Higher Mog Power overpower the Rival!
+            </div>
+        </div>
+    </div>
+
+    <!-- START MODAL -->
+    <div id="startModal" class="modal-backdrop active">
+        <div class="modal-card">
+            <h1 class="modal-title">MOGGING SIMULATOR 3D</h1>
+            <div class="modal-sub">LIFT WEIGHTS • GROW TALLER • COLLECT WINS</div>
+            <p style="color: #cbd5e1; font-size: 0.95rem; line-height: 1.55; max-width: 580px; margin: 0 auto 18px auto;">
+                Start as a <strong>5'6"</strong> beginner in 3rd-person view. Step onto the Weight Zone to lift weights, grow visibly <strong>taller</strong>, and gain <strong>Mog Power</strong>. Step onto the Runway to mog the line of Stage Bosses—be careful, they can mog you back if you're too short or weak!
+            </p>
+            <div class="grid-cards">
+                <div class="item-card">
+                    <h4>🏋️ 1. STEP ONTO THE WEIGHTS</h4>
+                    <p>Walk onto the glowing <strong>Weight Lifting Pad</strong> to lock in and automatically lift weights—press <strong>E</strong> to step off!</p>
+                </div>
+                <div class="item-card">
+                    <h4>🏃 2. TREADMILL ZONE</h4>
+                    <p>Step onto the <strong>Treadmill</strong> to automatically train height & conditioning—manual clicking is disabled while running on the belt!</p>
+                </div>
+                <div class="item-card">
+                    <h4>🟩 3. 3D FLOOR UPGRADE PADS</h4>
+                    <p>Walk directly onto the glowing <strong>3D Floor Pads</strong> across the gym to spend Wins on heavier weights, height serums, and aura boosts!</p>
+                </div>
+            </div>
+            <button class="primary-cta" id="startPlayBtn">🤫🧏‍♂️ ENTER 3D GYM</button>
+        </div>
+    </div>
+
+    <!-- STAGE SELECTOR MODAL -->
+    <div id="stagesModal" class="modal-backdrop">
+        <div class="modal-card">
+            <h2 class="modal-title">MOGGING STAGES</h2>
+            <div class="modal-sub">BEAT HIGHER STAGES TO COLLECT MORE WINS 🏆</div>
+            <p style="color: #94a3b8; font-size: 0.85rem; margin-bottom: 10px;">
+                Choose your active Stage Boss on the Runway. Higher stages require taller height & higher Mog Power!
+            </p>
+            <div class="grid-cards" id="stagesGrid"></div>
+            <button class="primary-cta" id="closeStagesBtn">CLOSE</button>
+        </div>
+    </div>
+
+    <!-- STAGE RESULT MODAL (WIN COLLECTED / YOU GOT MOGGED) -->
+    <div id="resultModal" class="modal-backdrop">
+        <div class="modal-card">
+            <div class="modal-sub" id="resSub" style="color: var(--green);">STAGE CLEARED!</div>
+            <h2 class="modal-title" id="resTitle">+1 WIN COLLECTED! 🏆</h2>
+            <p id="resDesc" style="color: #cbd5e1; font-size: 0.95rem; margin: 10px 0 18px 0;">
+                You towered over your rival and claimed victory! What's your next move?
+            </p>
+            <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+                <button class="primary-cta" id="resTrainBtn">🏋️ BACK TO GYM FLOOR</button>
+                <button class="primary-cta" id="resNextStageBtn" style="background: linear-gradient(135deg, #ff007f, #9d00ff); color: #fff;">
+                    ⏭️ ADVANCE TO STAGE 2
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. WEB AUDIO SYNTHESIZER (NO EXTERNAL URLS)
+        // ==========================================
+        class SoundEffects {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioCtx();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+            playTone(freq, type, duration, vol = 0.2, slideTo = null) {
+                if (this.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, now);
+                if (slideTo) {
+                    osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+                }
+                gain.gain.setValueAtTime(vol, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + duration);
+            }
+            playLift(tier = 0) {
+                const base = 140 + tier * 22;
+                this.playTone(base, 'triangle', 0.14, 0.22, base * 1.65);
+            }
+            playBuy() {
+                this.playTone(520, 'sine', 0.12, 0.22, 780);
+                setTimeout(() => this.playTone(780, 'sine', 0.18, 0.22, 1040), 75);
+            }
+            playWin() {
+                const notes = [523.25, 659.25, 783.99, 1046.5];
+                notes.forEach((n, idx) => {
+                    setTimeout(() => this.playTone(n, 'triangle', 0.24, 0.24), idx * 90);
+                });
+            }
+            playFail() {
+                this.playTone(220, 'sawtooth', 0.28, 0.24, 95);
+                setTimeout(() => this.playTone(145, 'sawtooth', 0.42, 0.24, 65), 180);
+            }
+            playBassBoom() {
+                this.playTone(95, 'sine', 0.45, 0.35, 34);
+            }
+        }
+        const sfx = new SoundEffects();
+
+        // ==========================================
+        // 2. WEIGHT TIERS & STAGE DEFINITIONS
+        // ==========================================
+        const WEIGHT_TIERS = [
+            { id: 0, name: "5 KG DUMBBELL", shortName: "5 KG", powerGain: 2, heightGain: 0.18, winCost: 0, color: 0x94a3b8, scale: 1.0 },
+            { id: 1, name: "20 KG IRON PLATE", shortName: "20 KG", powerGain: 8, heightGain: 0.35, winCost: 1, color: 0x00f3ff, scale: 1.3 },
+            { id: 2, name: "60 KG OLYMPIC BAR", shortName: "60 KG", powerGain: 28, heightGain: 0.65, winCost: 3, color: 0x00ff88, scale: 1.65 },
+            { id: 3, name: "150 KG ATLAS STONE", shortName: "150 KG", powerGain: 95, heightGain: 1.2, winCost: 7, color: 0xff007f, scale: 2.05 },
+            { id: 4, name: "500 KG TITAN ANVIL", shortName: "500 KG", powerGain: 340, heightGain: 2.2, winCost: 15, color: 0x9d00ff, scale: 2.5 },
+            { id: 5, name: "5 TON NEUTRON BELL", shortName: "5 TON", powerGain: 1350, heightGain: 4.0, winCost: 30, color: 0xffd700, scale: 3.0 },
+            { id: 6, name: "100 TON GALAXY CORE", shortName: "100 TON", powerGain: 5500, heightGain: 7.5, winCost: 60, color: 0xffffff, scale: 3.6 }
+        ];
+
+        const STAGES = [
+            { id: 1, name: "SKIBIDI ROOKIE", reqPower: 35, reqInches: 69, winReward: 1, heightInches: 69, color: 0xff5500, auraColor: 0xff8800, desc: "5'9\" • Warm-up rival at the front of the runway line." },
+            { id: 2, name: "GYM BRO", reqPower: 180, reqInches: 76, winReward: 2, heightInches: 76, color: 0xff007f, auraColor: 0xff44aa, desc: "6'4\" • Flexes in front of a ring light." },
+            { id: 3, name: "MEWING MASTER", reqPower: 850, reqInches: 84, winReward: 4, heightInches: 84, color: 0x9d00ff, auraColor: 0xc066ff, desc: "7'0\" • Razor jawline and designer shades." },
+            { id: 4, name: "SIGMA TITAN", reqPower: 3800, reqInches: 98, winReward: 8, heightInches: 98, color: 0x00ff88, auraColor: 0x44ffaa, desc: "8'2\" • Towers over the entire gym floor." },
+            { id: 5, name: "GIGA-CHAD EMPEROR", reqPower: 16000, reqInches: 126, winReward: 15, heightInches: 126, color: 0xffd700, auraColor: 0xffee55, desc: "10'6\" • Pure golden mewing perfection." },
+            { id: 6, name: "COLOSSAL AURA GOD", reqPower: 75000, reqInches: 180, winReward: 30, heightInches: 180, color: 0x00f3ff, auraColor: 0x88ffff, desc: "15'0\" • Shakes the arena with a single eyebrow raise." }
+        ];
+
+        function getStageData(stageId) {
+            const preset = STAGES.find(s => s.id === stageId);
+            if (preset) return preset;
+            const extra = stageId - STAGES.length;
+            const last = STAGES[STAGES.length - 1];
+            const mult = Math.pow(3.2, extra);
+            const hInches = Math.round(last.heightInches + extra * 48);
+            return {
+                id: stageId,
+                name: `ASCENDED MOGGER ${stageId}`,
+                reqPower: Math.round(last.reqPower * mult),
+                reqInches: hInches,
+                winReward: Math.round(last.winReward * Math.pow(1.75, extra)),
+                heightInches: hInches,
+                color: 0xff007f,
+                auraColor: 0xffd700,
+                desc: `${formatHeight(hInches)} • Endless Ascended Stage Boss.`
+            };
+        }
+
+        function formatNum(n) {
+            if (n >= 1e9) return (n / 1e9).toFixed(2) + 'B';
+            if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+            if (n >= 1e4) return (n / 1e3).toFixed(1) + 'K';
+            return Math.round(n).toLocaleString();
+        }
+
+        function formatHeight(inches) {
+            const total = Math.round(inches);
+            const ft = Math.floor(total / 12);
+            const rem = total % 12;
+            return `${ft}'${rem}"`;
+        }
+
+        // ==========================================
+        // 3. PLAYER & GAME STATE
+        // ==========================================
+        const game = {
+            wins: 0,
+            mogPower: 10,
+            heightInches: 66, // Starts at 5'6" (66 inches)
+            equippedWeightId: 0,
+            unlockedWeights: [0],
+            activeStageId: 1,
+            highestUnlockedStage: 1,
+            onWeightZone: false,
+            lockedOnWeights: false,
+            weightExitCooldown: 0,
+            onTreadmillZone: false,
+            autoTrainTimer: 0,
+            genetics: {
+                heightSerum: { level: 0, baseCost: 1, mult: 2.1, bonus: 0.45 },
+                muscleBulk: { level: 0, baseCost: 2, mult: 2.2, bonus: 0.35 },
+                mogAura: { level: 0, baseCost: 3, mult: 2.4, bonus: 0.25 }
+            },
+            inBattle: false,
+            tugProgress: 50,
+            activeFloorPad: null,
+            liftAnimTimer: 0,
+            shakeTimer: 0,
+            knockdownTimer: 0
+        };
+
+        // ==========================================
+        // 4. THREE.JS 3RD-PERSON SCENE & LIGHTING
+        // ==========================================
+        const canvas = document.getElementById('gameCanvas');
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x070a16);
+        scene.fog = new THREE.FogExp2(0x070a16, 0.0085);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 400);
+
+        // Lighting
+        const hemiLight = new THREE.HemisphereLight(0x88ccff, 0x1e1b4b, 0.85);
+        scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.15);
+        dirLight.position.set(22, 38, 22);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        dirLight.shadow.camera.near = 1;
+        dirLight.shadow.camera.far = 140;
+        const d = 48;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        scene.add(dirLight);
+
+        const runwaySpot = new THREE.PointLight(0xff007f, 2.2, 45);
+        runwaySpot.position.set(0, 12, -16);
+        scene.add(runwaySpot);
+
+        const gymSpot = new THREE.PointLight(0x00f3ff, 1.8, 50);
+        gymSpot.position.set(0, 14, 14);
+        scene.add(gymSpot);
+
+        // Gym Floor & Grid (Expanded Map)
+        const gymFloor = new THREE.Mesh(
+            new THREE.PlaneGeometry(88, 68),
+            new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.65, metalness: 0.2 })
+        );
+        gymFloor.rotation.x = -Math.PI / 2;
+        gymFloor.position.set(0, 0, 14);
+        gymFloor.receiveShadow = true;
+        scene.add(gymFloor);
+
+        const gridHelper = new THREE.GridHelper(86, 43, 0x00f3ff, 0x1e293b);
+        gridHelper.position.set(0, 0.01, 14);
+        scene.add(gridHelper);
+
+        // ==========================================
+        // 5. RUNWAY, STAGE GATE & FLOOR UPGRADE PADS
+        // ==========================================
+        const runwayMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(9.5, 0.3, 130),
+            new THREE.MeshStandardMaterial({ color: 0x18122b, roughness: 0.35, metalness: 0.5 })
+        );
+        runwayMesh.position.set(0, 0.15, -70);
+        runwayMesh.receiveShadow = true;
+        scene.add(runwayMesh);
+
+        // Neon Runway Trim
+        [-4.5, 4.5].forEach(xPos => {
+            const trim = new THREE.Mesh(
+                new THREE.BoxGeometry(0.24, 0.36, 130),
+                new THREE.MeshBasicMaterial({ color: 0xff007f })
+            );
+            trim.position.set(xPos, 0.2, -70);
+            scene.add(trim);
+        });
+
+        // Stage Challenge Pad at the entrance of the Runway (z = -6)
+        const challengeRing = new THREE.Mesh(
+            new THREE.RingGeometry(1.5, 2.35, 36),
+            new THREE.MeshBasicMaterial({ color: 0xff007f, side: THREE.DoubleSide })
+        );
+        challengeRing.rotation.x = -Math.PI / 2;
+        challengeRing.position.set(0, 0.05, -6);
+        scene.add(challengeRing);
+
+        // Helper for 3D Floating Canvas Signs
+        function make3DSign(title, subtitle, borderColor = '#00f3ff', width = 4.6, height = 1.6) {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 192;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = 'rgba(10, 14, 28, 0.9)';
+            ctx.fillRect(8, 8, 496, 176);
+            ctx.strokeStyle = borderColor;
+            ctx.lineWidth = 10;
+            ctx.strokeRect(8, 8, 496, 176);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '900 40px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(title, 256, 82);
+            ctx.fillStyle = borderColor;
+            ctx.font = '700 28px sans-serif';
+            ctx.fillText(subtitle, 256, 140);
+
+            const tex = new THREE.CanvasTexture(c);
+            const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+            const sprite = new THREE.Sprite(mat);
+            sprite.scale.set(width, height, 1);
+            return sprite;
+        }
+
+        const runwaySign = make3DSign('⚔️ STAGE GATE', 'STEP ON PAD TO MOG', '#ff007f', 5.2, 1.9);
+        runwaySign.position.set(0, 3.6, -6);
+        scene.add(runwaySign);
+
+        // 3D Automatic Weight Zone & Treadmill Zone on the Expanded Gym Floor
+        const weightZonePos = { x: -10.5, z: 12, radius: 2.7 };
+        const treadmillZonePos = { x: 10.5, z: 12, radius: 2.6 };
+
+        function createTrainingStation({ x, z, color, title, subtitle, isTreadmill }) {
+            const group = new THREE.Group();
+            group.position.set(x, 0, z);
+
+            const ring = new THREE.Mesh(
+                new THREE.RingGeometry(1.7, 2.55, 36),
+                new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })
+            );
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = 0.05;
+            group.add(ring);
+
+            const pad = new THREE.Mesh(
+                new THREE.CylinderGeometry(1.7, 1.9, 0.22, 24),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.5, roughness: 0.4 })
+            );
+            pad.position.y = 0.11;
+            pad.receiveShadow = true;
+            group.add(pad);
+
+            if (isTreadmill) {
+                const belt = new THREE.Mesh(
+                    new THREE.BoxGeometry(1.6, 0.28, 2.8),
+                    new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.8 })
+                );
+                belt.position.y = 0.26;
+                group.add(belt);
+
+                const consoleBar = new THREE.Mesh(
+                    new THREE.BoxGeometry(1.6, 1.4, 0.25),
+                    new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6 })
+                );
+                consoleBar.position.set(0, 0.9, -1.2);
+                group.add(consoleBar);
+            } else {
+                [-1.3, 1.3].forEach(px => {
+                    const post = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.22, 1.9, 0.22),
+                        new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.7 })
+                    );
+                    post.position.set(px, 0.95, -1.1);
+                    group.add(post);
+                });
+                const bar = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.08, 0.08, 3.2, 12),
+                    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85 })
+                );
+                bar.rotation.z = Math.PI / 2;
+                bar.position.set(0, 1.75, -1.1);
+                group.add(bar);
+            }
+
+            const hex = '#' + color.toString(16).padStart(6, '0');
+            const sign = make3DSign(title, subtitle, hex, 4.8, 1.75);
+            sign.position.set(0, 3.4, 0);
+            group.add(sign);
+
+            scene.add(group);
+            return ring;
+        }
+
+        const weightZoneRing = createTrainingStation({
+            x: weightZonePos.x,
+            z: weightZonePos.z,
+            color: 0x00ff88,
+            title: '🏋️ AUTO-WEIGHT ZONE',
+            subtitle: 'AUTO-LIFTS (PRESS E TO EXIT)',
+            isTreadmill: false
+        });
+
+        const treadmillZoneRing = createTrainingStation({
+            x: treadmillZonePos.x,
+            z: treadmillZonePos.z,
+            color: 0x00f3ff,
+            title: '🏃 TREADMILL',
+            subtitle: 'GROW TALLER',
+            isTreadmill: true
+        });
+
+        // 3D Floor Upgrade Pads Widely Spread Across the Expanded Gym Map
+        const floorPads = [
+            { id: 'weight', x: -26, z: 3, color: 0xffd700 },
+            { id: 'heightSerum', x: -26, z: 22, color: 0x00ff88 },
+            { id: 'muscleBulk', x: 26, z: 3, color: 0x00f3ff },
+            { id: 'mogAura', x: 26, z: 22, color: 0xff007f }
+        ];
+
+        floorPads.forEach(pad => {
+            const hex = '#' + pad.color.toString(16).padStart(6, '0');
+            const ringMesh = new THREE.Mesh(
+                new THREE.RingGeometry(1.5, 2.25, 32),
+                new THREE.MeshBasicMaterial({ color: pad.color, side: THREE.DoubleSide })
+            );
+            ringMesh.rotation.x = -Math.PI / 2;
+            ringMesh.position.set(pad.x, 0.05, pad.z);
+            scene.add(ringMesh);
+
+            const pedestal = new THREE.Mesh(
+                new THREE.CylinderGeometry(1.45, 1.65, 0.25, 24),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.5, roughness: 0.4 })
+            );
+            pedestal.position.set(pad.x, 0.125, pad.z);
+            pedestal.receiveShadow = true;
+            scene.add(pedestal);
+
+            const sign = make3DSign('UPGRADE PAD', 'LOADING...', hex, 4.5, 1.65);
+            sign.position.set(pad.x, 3.0, pad.z);
+            scene.add(sign);
+
+            pad.ringMesh = ringMesh;
+            pad.sign = sign;
+        });
+
+        function refreshFloorPadSigns() {
+            floorPads.forEach(pad => {
+                let title = '';
+                let sub = '';
+                if (pad.id === 'weight') {
+                    const nextW = WEIGHT_TIERS[game.equippedWeightId + 1];
+                    if (nextW) {
+                        title = `🏋️ ${nextW.shortName} WEIGHT`;
+                        sub = `COST: ${nextW.winCost} WINS 🏆`;
+                    } else {
+                        title = '🏋️ MAX WEIGHT';
+                        sub = '100 TON EQUIPPED';
+                    }
+                } else if (pad.id === 'heightSerum') {
+                    const g = game.genetics.heightSerum;
+                    const cost = Math.round(g.baseCost * Math.pow(g.mult, g.level));
+                    title = `🧬 HEIGHT SERUM LV.${g.level}`;
+                    sub = `COST: ${cost} WINS 🏆`;
+                } else if (pad.id === 'muscleBulk') {
+                    const g = game.genetics.muscleBulk;
+                    const cost = Math.round(g.baseCost * Math.pow(g.mult, g.level));
+                    title = `💪 MUSCLE GENES LV.${g.level}`;
+                    sub = `COST: ${cost} WINS 🏆`;
+                } else if (pad.id === 'mogAura') {
+                    const g = game.genetics.mogAura;
+                    const cost = Math.round(g.baseCost * Math.pow(g.mult, g.level));
+                    title = `✨ SIGMA AURA LV.${g.level}`;
+                    sub = `COST: ${cost} WINS 🏆`;
+                }
+
+                const c = pad.sign.material.map.image;
+                const ctx = c.getContext('2d');
+                const hex = '#' + pad.color.toString(16).padStart(6, '0');
+                ctx.clearRect(0, 0, 512, 192);
+                ctx.fillStyle = 'rgba(10, 14, 28, 0.92)';
+                ctx.fillRect(8, 8, 496, 176);
+                ctx.strokeStyle = hex;
+                ctx.lineWidth = 10;
+                ctx.strokeRect(8, 8, 496, 176);
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '900 36px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(title, 256, 80);
+                ctx.fillStyle = hex;
+                ctx.font = '800 30px sans-serif';
+                ctx.fillText(sub, 256, 140);
+                pad.sign.material.map.needsUpdate = true;
+            });
+        }
+
+        // ==========================================
+        // 6. STYLIZED 3D CHARACTER BUILDER
+        // ==========================================
+        function createCharacterMesh(shirtColor, skinColor = 0xf1c27d, hasShades = false, auraColor = 0x00f3ff) {
+            const root = new THREE.Group();
+
+            const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.55 });
+            const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.45 });
+            const shortsMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 });
+
+            // Legs
+            const legGeo = new THREE.BoxGeometry(0.42, 1.35, 0.44);
+            const leftLeg = new THREE.Mesh(legGeo, shortsMat);
+            leftLeg.position.set(-0.28, 0.675, 0);
+            leftLeg.castShadow = true;
+            root.add(leftLeg);
+
+            const rightLeg = new THREE.Mesh(legGeo, shortsMat);
+            rightLeg.position.set(0.28, 0.675, 0);
+            rightLeg.castShadow = true;
+            root.add(rightLeg);
+
+            // Muscular V-Taper Torso
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.45, 0.62), shirtMat);
+            torso.position.set(0, 2.05, 0);
+            torso.castShadow = true;
+            root.add(torso);
+
+            // Head & Chiseled Jawline
+            const headGroup = new THREE.Group();
+            headGroup.position.set(0, 3.15, 0);
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.82, 0.76), skinMat);
+            head.castShadow = true;
+            headGroup.add(head);
+
+            const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.28, 0.82), skinMat);
+            jaw.position.set(0, -0.26, 0.06);
+            headGroup.add(jaw);
+
+            if (hasShades) {
+                const shades = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.8, 0.2, 0.2),
+                    new THREE.MeshBasicMaterial({ color: 0x050505 })
+                );
+                shades.position.set(0, 0.08, 0.34);
+                headGroup.add(shades);
+            }
+            root.add(headGroup);
+
+            // Arms
+            const armGeo = new THREE.BoxGeometry(0.36, 1.25, 0.38);
+            const leftShoulder = new THREE.Group();
+            leftShoulder.position.set(-0.82, 2.65, 0);
+            const leftArm = new THREE.Mesh(armGeo, skinMat);
+            leftArm.position.set(0, -0.52, 0);
+            leftArm.castShadow = true;
+            leftShoulder.add(leftArm);
+            root.add(leftShoulder);
+
+            const rightShoulder = new THREE.Group();
+            rightShoulder.position.set(0.82, 2.65, 0);
+            const rightArm = new THREE.Mesh(armGeo, skinMat);
+            rightArm.position.set(0, -0.52, 0);
+            rightArm.castShadow = true;
+            rightShoulder.add(rightArm);
+            root.add(rightShoulder);
+
+            // Dumbbell attached to Right Hand
+            const dumbbellGroup = new THREE.Group();
+            dumbbellGroup.position.set(0, -1.05, 0.15);
+            const bar = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.06, 0.06, 0.85, 10),
+                new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.8, roughness: 0.2 })
+            );
+            bar.rotation.x = Math.PI / 2;
+            dumbbellGroup.add(bar);
+
+            const plateMat = new THREE.MeshStandardMaterial({ color: 0x00f3ff, metalness: 0.5, roughness: 0.3 });
+            const plateFront = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.14, 16), plateMat);
+            plateFront.rotation.x = Math.PI / 2;
+            plateFront.position.z = 0.34;
+            dumbbellGroup.add(plateFront);
+
+            const plateBack = plateFront.clone();
+            plateBack.position.z = -0.34;
+            dumbbellGroup.add(plateBack);
+
+            rightShoulder.add(dumbbellGroup);
+
+            // Ground Aura Ring
+            const auraRing = new THREE.Mesh(
+                new THREE.RingGeometry(0.85, 1.25, 32),
+                new THREE.MeshBasicMaterial({ color: auraColor, side: THREE.DoubleSide, transparent: true, opacity: 0.7 })
+            );
+            auraRing.rotation.x = -Math.PI / 2;
+            auraRing.position.y = 0.04;
+            root.add(auraRing);
+
+            root.userData = {
+                torso,
+                leftLeg,
+                rightLeg,
+                leftShoulder,
+                rightShoulder,
+                dumbbellGroup,
+                plateMat,
+                auraRing
+            };
+
+            return root;
+        }
+
+        const playerMesh = createCharacterMesh(0x00a8ff, 0xf1c27d, true, 0x00f3ff);
+        playerMesh.position.set(0, 0, 14);
+        scene.add(playerMesh);
+
+        // ==========================================
+        // 7. RUNWAY QUEUE OF STAGE BOSSES
+        // ==========================================
+        const stageBossQueue = [];
+
+        function rebuildStageQueue() {
+            while (stageBossQueue.length > 0) {
+                const old = stageBossQueue.pop();
+                scene.remove(old.mesh);
+            }
+
+            // Spawn active stage boss + 4 future stage bosses lined up behind the runway
+            for (let i = 0; i < 5; i++) {
+                const stageId = game.activeStageId + i;
+                const sData = getStageData(stageId);
+                const bossMesh = createCharacterMesh(sData.color, 0xe0ac69, true, sData.auraColor);
+
+                const hScale = sData.heightInches / 66;
+                const wScale = 1 + Math.min(1.4, (hScale - 1) * 0.48);
+                bossMesh.scale.set(wScale, hScale, wScale);
+                bossMesh.position.set(0, 0.3, -12.5 - i * 12.5);
+
+                const label = make3DSign(
+                    `STAGE ${sData.id}: ${sData.name}`,
+                    `${formatHeight(sData.heightInches)} • ${formatNum(sData.reqPower)} PWR`,
+                    i === 0 ? '#ffd700' : '#ff007f',
+                    5.4,
+                    1.8
+                );
+                label.position.set(0, 4.3, 0);
+                bossMesh.add(label);
+
+                scene.add(bossMesh);
+                stageBossQueue.push({ stageId, sData, mesh: bossMesh, label });
+            }
+        }
+
+        function syncPlayerVisualScale() {
+            const hScale = game.heightInches / 66;
+            const bulkBonus = 1 + game.genetics.muscleBulk.level * 0.08;
+            const wScale = (1 + Math.min(1.3, (hScale - 1) * 0.42)) * bulkBonus;
+            playerMesh.scale.set(wScale, hScale, wScale);
+
+            const w = WEIGHT_TIERS[game.equippedWeightId];
+            const u = playerMesh.userData;
+            u.dumbbellGroup.scale.setScalar(w.scale);
+            u.plateMat.color.setHex(w.color);
+        }
+
+        // ==========================================
+        // 8. TRAINING, FLOOR UPGRADES & MOG BATTLE
+        // ==========================================
+        function spawn3DPopup(text, color = '#00f3ff') {
+            const pos = playerMesh.position.clone();
+            const hScale = game.heightInches / 66;
+            pos.y += 3.8 * hScale;
+            pos.project(camera);
+
+            const x = (pos.x * 0.5 + 0.5) * window.innerWidth;
+            const y = (-(pos.y * 0.5) + 0.5) * window.innerHeight;
+
+            const el = document.createElement('div');
+            el.className = 'float-popup';
+            el.style.left = `${x}px`;
+            el.style.top = `${y}px`;
+            el.style.color = color;
+            el.textContent = text;
+            document.getElementById('popup-container').appendChild(el);
+            setTimeout(() => el.remove(), 950);
+        }
+
+        function exitWeightLifting() {
+            if (!game.lockedOnWeights) return;
+            game.lockedOnWeights = false;
+            game.onWeightZone = false;
+            game.weightExitCooldown = 1.2;
+            playerMesh.position.set(weightZonePos.x + 3.4, 0, weightZonePos.z);
+            spawn3DPopup('EXITED WEIGHT ZONE!', '#ff007f');
+        }
+
+        function performWeightLift(isAuto = false) {
+            if (game.inBattle || game.onTreadmillZone || game.knockdownTimer > 0) return;
+            const w = WEIGHT_TIERS[game.equippedWeightId];
+            const powerMult = 1 + game.genetics.muscleBulk.level * 0.35;
+            const heightMult = 1 + game.genetics.heightSerum.level * 0.45;
+
+            const powerGain = Math.max(1, Math.round(w.powerGain * powerMult));
+            const inchGain = w.heightGain * heightMult;
+
+            game.mogPower += powerGain;
+            game.heightInches += inchGain;
+            game.liftAnimTimer = 0.24;
+
+            if (!isAuto) sfx.playLift(w.id);
+            else if (Math.random() < 0.45) sfx.playLift(w.id);
+
+            syncPlayerVisualScale();
+            updateHUD();
+            spawn3DPopup(`+${formatNum(powerGain)} PWR  +${inchGain.toFixed(2)}"`, '#00ff88');
+        }
+
+        function performTreadmillTick() {
+            if (game.inBattle || !game.onTreadmillZone || game.knockdownTimer > 0) return;
+            const heightMult = 1 + game.genetics.heightSerum.level * 0.45;
+            const inchGain = 0.42 * heightMult;
+            const powerGain = Math.max(1, Math.round((game.equippedWeightId + 1) * 1.5));
+
+            game.heightInches += inchGain;
+            game.mogPower += powerGain;
+
+            if (Math.random() < 0.4) sfx.playTone(320, 'sine', 0.08, 0.14, 420);
+            syncPlayerVisualScale();
+            updateHUD();
+            spawn3DPopup(`🏃 +${inchGain.toFixed(2)}" HEIGHT  +${powerGain} PWR`, '#00f3ff');
+        }
+
+        function purchaseFloorUpgrade(padId) {
+            if (padId === 'weight') {
+                const nextId = game.equippedWeightId + 1;
+                const nextW = WEIGHT_TIERS[nextId];
+                if (!nextW) {
+                    spawn3DPopup('MAX WEIGHT EQUIPPED!', '#ffd700');
+                    return;
+                }
+                if (game.wins < nextW.winCost) {
+                    sfx.playFail();
+                    spawn3DPopup(`NEED ${nextW.winCost} WINS 🏆`, '#ff007f');
+                    return;
+                }
+                game.wins -= nextW.winCost;
+                game.equippedWeightId = nextId;
+                if (!game.unlockedWeights.includes(nextId)) game.unlockedWeights.push(nextId);
+                sfx.playBuy();
+                syncPlayerVisualScale();
+                refreshFloorPadSigns();
+                updateHUD();
+                spawn3DPopup(`EQUIPPED ${nextW.name}!`, '#ffd700');
+            } else {
+                const g = game.genetics[padId];
+                if (!g) return;
+                const cost = Math.round(g.baseCost * Math.pow(g.mult, g.level));
+                if (game.wins < cost) {
+                    sfx.playFail();
+                    spawn3DPopup(`NEED ${cost} WINS 🏆`, '#ff007f');
+                    return;
+                }
+                game.wins -= cost;
+                g.level += 1;
+                sfx.playBuy();
+                syncPlayerVisualScale();
+                refreshFloorPadSigns();
+                updateHUD();
+                spawn3DPopup(`UPGRADED TO LV.${g.level}!`, '#00ff88');
+            }
+        }
+
+        function startStageBattle() {
+            if (game.inBattle) return;
+            sfx.init();
+            sfx.playBassBoom();
+
+            if (game.lockedOnWeights) {
+                game.lockedOnWeights = false;
+                game.onWeightZone = false;
+            }
+
+            game.inBattle = true;
+            game.tugProgress = 42;
+            playerMesh.position.set(0, 0.3, -9.2);
+            playerMesh.rotation.y = Math.PI;
+
+            const sData = getStageData(game.activeStageId);
+            document.getElementById('battlePlayerInfo').textContent =
+                `YOU (${formatHeight(game.heightInches)} • ${formatNum(game.mogPower)} PWR)`;
+            document.getElementById('battleStageTitle').textContent = `STAGE ${sData.id} MOG OFF`;
+            document.getElementById('battleRivalInfo').textContent =
+                `${sData.name} (${formatHeight(sData.heightInches)} • ${formatNum(sData.reqPower)} PWR)`;
+            document.getElementById('battleTugFill').style.width = `${game.tugProgress}%`;
+
+            document.getElementById('hud').style.display = 'none';
+            document.getElementById('battle-hud').classList.add('active');
+        }
+
+        function performPlayerMogMash() {
+            if (!game.inBattle) return;
+            const sData = getStageData(game.activeStageId);
+            const auraBonus = 1 + game.genetics.mogAura.level * 0.25;
+            const heightFactor = Math.pow(game.heightInches / sData.heightInches, 1.35);
+            const playerEffective = game.mogPower * auraBonus * heightFactor;
+
+            const push = Math.max(1.8, Math.min(18, (playerEffective / Math.max(1, sData.reqPower)) * 7.5));
+            game.tugProgress = Math.min(100, game.tugProgress + push);
+            game.liftAnimTimer = 0.2;
+            game.shakeTimer = 0.1;
+            sfx.playLift(game.equippedWeightId);
+
+            document.getElementById('battleTugFill').style.width = `${game.tugProgress}%`;
+            if (game.tugProgress >= 100) {
+                endStageBattle(true);
+            }
+        }
+
+        function endStageBattle(won) {
+            game.inBattle = false;
+            document.getElementById('battle-hud').classList.remove('active');
+            document.getElementById('hud').style.display = 'flex';
+
+            const sData = getStageData(game.activeStageId);
+            const resSub = document.getElementById('resSub');
+            const resTitle = document.getElementById('resTitle');
+            const resDesc = document.getElementById('resDesc');
+            const nextBtn = document.getElementById('resNextStageBtn');
+
+            if (won) {
+                sfx.playWin();
+                game.wins += sData.winReward;
+                if (game.activeStageId >= game.highestUnlockedStage) {
+                    game.highestUnlockedStage = game.activeStageId + 1;
+                }
+                playerMesh.position.set(0, 0, 8);
+                playerMesh.rotation.y = 0;
+
+                resSub.style.color = 'var(--green)';
+                resSub.textContent = `STAGE ${sData.id} CLEARED!`;
+                resTitle.textContent = `+${sData.winReward} WIN${sData.winReward > 1 ? 'S' : ''} COLLECTED! 🏆`;
+                resDesc.textContent = `You towered over ${sData.name} and claimed victory! Spend your Wins on 3D Floor Pads or advance to Stage ${sData.id + 1}.`;
+                nextBtn.style.display = 'inline-block';
+                nextBtn.textContent = `⏭️ ADVANCE TO STAGE ${sData.id + 1}`;
+            } else {
+                sfx.playFail();
+                game.knockdownTimer = 2.0;
+                game.activeStageId = 1;
+                rebuildStageQueue();
+                playerMesh.position.set(0, 0, 6);
+
+                resSub.style.color = 'var(--magenta)';
+                resSub.textContent = 'DEFEAT ON THE RUNWAY!';
+                resTitle.textContent = 'YOU GOT MOGGED! 💀';
+                resDesc.textContent = `${sData.name} (${formatHeight(sData.heightInches)} • ${formatNum(sData.reqPower)} PWR) overpowered you! You have been sent back to Stage 1—step onto the Weight Zone & Treadmill to grow taller and stronger.`;
+                nextBtn.style.display = 'none';
+            }
+
+            refreshFloorPadSigns();
+            updateHUD();
+            document.getElementById('resultModal').classList.add('active');
+        }
+
+        // ==========================================
+        // 9. HUD & STAGE SELECTOR UI UPDATES
+        // ==========================================
+        function updateHUD() {
+            const sData = getStageData(game.activeStageId);
+            const wData = WEIGHT_TIERS[game.equippedWeightId];
+
+            const winsEl = document.getElementById('hudWins');
+            const powerEl = document.getElementById('hudPower');
+            const heightEl = document.getElementById('hudHeight');
+            const stageEl = document.getElementById('hudStage');
+            const bannerTitleEl = document.getElementById('stageBannerTitle');
+            const bannerSubEl = document.getElementById('stageBannerSub');
+            const weightTagEl = document.getElementById('equippedWeightTag');
+            const quickStageEl = document.getElementById('quickStageNum');
+
+            if (winsEl) winsEl.textContent = formatNum(game.wins);
+            if (powerEl) powerEl.textContent = formatNum(game.mogPower);
+            if (heightEl) heightEl.textContent = formatHeight(game.heightInches);
+            if (stageEl) stageEl.textContent = `STAGE ${sData.id}`;
+
+            if (bannerTitleEl) bannerTitleEl.textContent = `STAGE ${sData.id}: ${sData.name}`;
+            if (bannerSubEl) {
+                bannerSubEl.textContent =
+                    `TARGET: ${formatHeight(sData.heightInches)} • ${formatNum(sData.reqPower)} PWR • REWARD: +${sData.winReward} WIN${sData.winReward > 1 ? 'S' : ''} 🏆`;
+            }
+
+            if (weightTagEl) weightTagEl.textContent = wData.name;
+            if (quickStageEl) quickStageEl.textContent = sData.id;
+        }
+        window.updateHUD = updateHUD;
+
+        function renderStageSelector() {
+            const grid = document.getElementById('stagesGrid');
+            grid.innerHTML = '';
+
+            const maxStageToShow = Math.max(6, game.highestUnlockedStage + 1);
+            for (let id = 1; id <= maxStageToShow; id++) {
+                const sData = getStageData(id);
+                const unlocked = id <= game.highestUnlockedStage;
+                const isSelected = id === game.activeStageId;
+
+                const card = document.createElement('div');
+                card.className = 'item-card' + (isSelected ? ' equipped' : '');
+                card.innerHTML = `
+                    <div>
+                        <h4>STAGE ${sData.id}: ${sData.name}</h4>
+                        <p style="margin-top: 4px; color: #e2e8f0;">
+                            Height: <strong>${formatHeight(sData.heightInches)}</strong> • Power: <strong>${formatNum(sData.reqPower)}</strong>
+                        </p>
+                        <p style="margin-top: 4px;">${sData.desc}</p>
+                        <p style="margin-top: 6px; color: var(--gold); font-weight: 700;">Reward: +${sData.winReward} Win${sData.winReward > 1 ? 's' : ''} 🏆</p>
+                    </div>
+                    <button class="card-action-btn" ${!unlocked ? 'disabled' : ''}>
+                        ${isSelected ? '✅ ACTIVE STAGE' : (unlocked ? `SELECT STAGE ${id}` : `🔒 BEAT STAGE ${id - 1}`)}
+                    </button>
+                `;
+
+                const btn = card.querySelector('button');
+                if (unlocked && !isSelected) {
+                    btn.addEventListener('click', () => {
+                        game.activeStageId = id;
+                        rebuildStageQueue();
+                        updateHUD();
+                        renderStageSelector();
+                        sfx.playBuy();
+                    });
+                }
+                grid.appendChild(card);
+            }
+        }
+
+        // ==========================================
+        // 10. CONTROLS (KEYBOARD, CAMERA ORBIT, JOYSTICK, UI)
+        // ==========================================
+        const keys = {};
+        let camYaw = 0;
+        let camPitch = 0.12;
+        let isDraggingCam = false;
+        let lastMouseX = 0;
+        let lastMouseY = 0;
+
+        window.addEventListener('mousedown', (e) => {
+            if (e.target === canvas) {
+                isDraggingCam = true;
+                lastMouseX = e.clientX;
+                lastMouseY = e.clientY;
+            }
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (!isDraggingCam) return;
+            const dx = e.clientX - lastMouseX;
+            const dy = e.clientY - lastMouseY;
+            lastMouseX = e.clientX;
+            lastMouseY = e.clientY;
+            camYaw -= dx * 0.0065;
+            camPitch = Math.max(-0.15, Math.min(0.65, camPitch + dy * 0.005));
+        });
+
+        window.addEventListener('mouseup', () => {
+            isDraggingCam = false;
+        });
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Mobile Virtual Joystick
+        const joyEl = document.getElementById('mobile-joy');
+        const knobEl = document.getElementById('mobile-knob');
+        const joyVec = { x: 0, y: 0 };
+
+        function handleJoyTouch(e) {
+            e.preventDefault();
+            const touch = e.touches[0];
+            const rect = joyEl.getBoundingClientRect();
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+            const maxR = rect.width * 0.38;
+            let dx = touch.clientX - cx;
+            let dy = touch.clientY - cy;
+            const dist = Math.hypot(dx, dy);
+            if (dist > maxR) {
+                dx = (dx / dist) * maxR;
+                dy = (dy / dist) * maxR;
+            }
+            knobEl.style.transform = `translate(${dx}px, ${dy}px)`;
+            joyVec.x = dx / maxR;
+            joyVec.y = dy / maxR;
+        }
+
+        joyEl.addEventListener('touchstart', handleJoyTouch, { passive: false });
+        joyEl.addEventListener('touchmove', handleJoyTouch, { passive: false });
+        joyEl.addEventListener('touchend', () => {
+            knobEl.style.transform = 'translate(0px, 0px)';
+            joyVec.x = 0;
+            joyVec.y = 0;
+        });
+
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            if (e.code === 'Space') {
+                e.preventDefault();
+                if (game.inBattle) {
+                    performPlayerMogMash();
+                }
+            }
+            if (e.code === 'KeyE' && !game.inBattle) {
+                if (game.lockedOnWeights) {
+                    exitWeightLifting();
+                } else if (game.activeFloorPad) {
+                    purchaseFloorUpgrade(game.activeFloorPad);
+                }
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+        });
+
+        // HUD Button Listeners
+        document.getElementById('startPlayBtn').addEventListener('click', () => {
+            sfx.init();
+            document.getElementById('startModal').classList.remove('active');
+        });
+
+        document.getElementById('openStagesBtn').addEventListener('click', () => {
+            renderStageSelector();
+            document.getElementById('stagesModal').classList.add('active');
+        });
+
+        document.getElementById('closeStagesBtn').addEventListener('click', () => {
+            document.getElementById('stagesModal').classList.remove('active');
+        });
+
+        document.getElementById('muteBtn').addEventListener('click', () => {
+            sfx.muted = !sfx.muted;
+            document.getElementById('muteBtn').textContent = sfx.muted ? '🔇' : '🔊';
+        });
+
+        document.getElementById('exitWeightBtn').addEventListener('click', exitWeightLifting);
+
+        document.getElementById('floorInteractBtn').addEventListener('click', () => {
+            if (game.activeFloorPad) purchaseFloorUpgrade(game.activeFloorPad);
+        });
+
+        document.getElementById('quickChallengeBtn').addEventListener('click', startStageBattle);
+        document.getElementById('mogMashBtn').addEventListener('click', performPlayerMogMash);
+
+        document.getElementById('resTrainBtn').addEventListener('click', () => {
+            document.getElementById('resultModal').classList.remove('active');
+        });
+
+        document.getElementById('resNextStageBtn').addEventListener('click', () => {
+            game.activeStageId += 1;
+            rebuildStageQueue();
+            updateHUD();
+            document.getElementById('resultModal').classList.remove('active');
+        });
+
+        // ==========================================
+        // 11. MAIN 3D ANIMATION & GAMEPLAY LOOP
+        // ==========================================
+        let prevTime = performance.now();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const now = performance.now();
+            const dt = Math.min(0.05, (now - prevTime) / 1000);
+            prevTime = now;
+            const elapsed = now * 0.001;
+
+            if (game.weightExitCooldown > 0) {
+                game.weightExitCooldown = Math.max(0, game.weightExitCooldown - dt);
+            }
+
+            if (game.knockdownTimer > 0) {
+                game.knockdownTimer = Math.max(0, game.knockdownTimer - dt);
+                playerMesh.rotation.x = -Math.PI / 2;
+            } else {
+                playerMesh.rotation.x = 0;
+            }
+
+            // Battle Tug-of-War & Rival Pushback
+            if (game.inBattle) {
+                const sData = getStageData(game.activeStageId);
+                const auraBonus = 1 + game.genetics.mogAura.level * 0.25;
+                const playerEffective = game.mogPower * auraBonus * (game.heightInches / sData.heightInches);
+                const ratio = sData.reqPower / Math.max(1, playerEffective);
+                const rivalDrain = Math.min(48, Math.max(11, 16 * ratio));
+
+                game.tugProgress -= rivalDrain * dt;
+                document.getElementById('battleTugFill').style.width = `${Math.max(0, game.tugProgress)}%`;
+
+                if (game.tugProgress <= 0) {
+                    endStageBattle(false);
+                }
+            }
+
+            // Player Movement (Locked while lifting weights until pressing E)
+            let isMoving = false;
+            if (!game.inBattle && !game.lockedOnWeights && game.knockdownTimer <= 0) {
+                let moveX = joyVec.x;
+                let moveZ = joyVec.y;
+
+                if (keys['KeyW'] || keys['ArrowUp']) moveZ -= 1;
+                if (keys['KeyS'] || keys['ArrowDown']) moveZ += 1;
+                if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+                if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+
+                const mag = Math.hypot(moveX, moveZ);
+                if (mag > 0.01) {
+                    isMoving = true;
+                    moveX /= Math.max(1, mag);
+                    moveZ /= Math.max(1, mag);
+
+                    // Camera-relative movement direction
+                    const sinY = Math.sin(camYaw);
+                    const cosY = Math.cos(camYaw);
+                    const worldX = moveX * cosY + moveZ * sinY;
+                    const worldZ = -moveX * sinY + moveZ * cosY;
+
+                    const speed = 13.5;
+                    playerMesh.position.x = Math.max(-38, Math.min(38, playerMesh.position.x + worldX * speed * dt));
+                    playerMesh.position.z = Math.max(-7.5, Math.min(36, playerMesh.position.z + worldZ * speed * dt));
+                    playerMesh.rotation.y = Math.atan2(worldX, worldZ);
+                }
+            }
+
+            // Zone Detection (Auto-Weight Zone, Treadmill Zone, Floor Upgrade Pads, Stage Gate)
+            const promptEl = document.getElementById('zonePrompt');
+            const exitWeightBtn = document.getElementById('exitWeightBtn');
+            const floorBtn = document.getElementById('floorInteractBtn');
+
+            if (!game.inBattle && game.knockdownTimer <= 0) {
+                const distWeight = Math.hypot(playerMesh.position.x - weightZonePos.x, playerMesh.position.z - weightZonePos.z);
+                const distTreadmill = Math.hypot(playerMesh.position.x - treadmillZonePos.x, playerMesh.position.z - treadmillZonePos.z);
+                const distGate = Math.hypot(playerMesh.position.x - 0, playerMesh.position.z - (-6));
+
+                // Lock onto Weight Zone upon stepping onto it
+                if (!game.lockedOnWeights && game.weightExitCooldown <= 0 && distWeight < weightZonePos.radius) {
+                    game.lockedOnWeights = true;
+                    game.onWeightZone = true;
+                    playerMesh.position.set(weightZonePos.x, 0, weightZonePos.z);
+                    playerMesh.rotation.y = Math.PI;
+                    spawn3DPopup('LOCKED ON WEIGHTS! PRESS E TO EXIT', '#00ff88');
+                }
+
+                game.onTreadmillZone = !game.lockedOnWeights && distTreadmill < treadmillZonePos.radius;
+
+                // Automatic Training Tick on Weight Zone or Treadmill
+                if (game.lockedOnWeights || game.onTreadmillZone) {
+                    game.autoTrainTimer += dt;
+                    if (game.autoTrainTimer >= 0.42) {
+                        game.autoTrainTimer = 0;
+                        if (game.lockedOnWeights) performWeightLift(true);
+                        else if (game.onTreadmillZone) performTreadmillTick();
+                    }
+                } else {
+                    game.autoTrainTimer = 0;
+                }
+
+                // Check 3D Floor Upgrade Pads
+                let nearPad = null;
+                for (const pad of floorPads) {
+                    const dPad = Math.hypot(playerMesh.position.x - pad.x, playerMesh.position.z - pad.z);
+                    if (dPad < 2.55) {
+                        nearPad = pad.id;
+                        break;
+                    }
+                }
+                game.activeFloorPad = nearPad;
+
+                // Update Contextual Prompts & Buttons
+                if (game.lockedOnWeights) {
+                    promptEl.textContent = '🏋️ AUTO-LIFTING WEIGHTS! Press [E] or tap EXIT WEIGHTS to step off.';
+                    promptEl.classList.add('visible');
+                    exitWeightBtn.style.display = 'inline-flex';
+                    floorBtn.style.display = 'none';
+                } else if (game.onTreadmillZone) {
+                    promptEl.textContent = '🏃 TREADMILL ACTIVE! Auto-growing height (clicking disabled on belt).';
+                    promptEl.classList.add('visible');
+                    exitWeightBtn.style.display = 'none';
+                    floorBtn.style.display = 'none';
+                } else if (nearPad) {
+                    promptEl.textContent = '⬆️ UPGRADE PAD! Press [E] or tap BUY UPGRADE to spend Wins 🏆';
+                    promptEl.classList.add('visible');
+                    exitWeightBtn.style.display = 'none';
+                    floorBtn.style.display = 'inline-flex';
+                } else if (distGate < 2.6) {
+                    promptEl.textContent = `⚔️ STAGE ${game.activeStageId} GATE! Starting Mog Battle...`;
+                    promptEl.classList.add('visible');
+                    startStageBattle();
+                } else {
+                    promptEl.classList.remove('visible');
+                    exitWeightBtn.style.display = 'none';
+                    floorBtn.style.display = 'none';
+                }
+            }
+
+            // Character Limb & Dumbbell Curl Animation
+            const u = playerMesh.userData;
+            if (game.liftAnimTimer > 0) {
+                game.liftAnimTimer = Math.max(0, game.liftAnimTimer - dt);
+            }
+
+            if (game.lockedOnWeights || game.liftAnimTimer > 0) {
+                const curlAngle = Math.sin(elapsed * 14) * 0.85 - 1.15;
+                u.rightShoulder.rotation.x = curlAngle;
+                u.leftShoulder.rotation.x = -0.35;
+                u.leftLeg.rotation.x = 0;
+                u.rightLeg.rotation.x = 0;
+            } else if (game.onTreadmillZone || isMoving) {
+                const stride = Math.sin(elapsed * (game.onTreadmillZone ? 16 : 11)) * 0.65;
+                u.leftLeg.rotation.x = stride;
+                u.rightLeg.rotation.x = -stride;
+                u.leftShoulder.rotation.x = -stride * 0.7;
+                u.rightShoulder.rotation.x = stride * 0.7;
+            } else {
+                u.leftLeg.rotation.x = 0;
+                u.rightLeg.rotation.x = 0;
+                u.leftShoulder.rotation.x = Math.sin(elapsed * 2.5) * 0.08;
+                u.rightShoulder.rotation.x = -Math.sin(elapsed * 2.5) * 0.08;
+            }
+
+            // Pulse Ground Rings & Queued Stage Bosses
+            u.auraRing.rotation.z += dt * 1.4;
+            challengeRing.scale.setScalar(1 + Math.sin(elapsed * 4) * 0.05);
+            weightZoneRing.scale.setScalar(1 + Math.sin(elapsed * 3.5) * 0.04);
+            treadmillZoneRing.scale.setScalar(1 + Math.cos(elapsed * 3.5) * 0.04);
+
+            stageBossQueue.forEach((boss, idx) => {
+                const bu = boss.mesh.userData;
+                bu.auraRing.rotation.z -= dt * 1.2;
+                if (idx === 0 && game.inBattle) {
+                    bu.rightShoulder.rotation.x = Math.sin(elapsed * 15) * 0.9 - 1.1;
+                    bu.leftShoulder.rotation.x = Math.cos(elapsed * 15) * 0.9 - 1.1;
+                } else {
+                    bu.rightShoulder.rotation.x = -0.4 + Math.sin(elapsed * 3 + idx) * 0.15;
+                    bu.leftShoulder.rotation.x = -0.4 - Math.sin(elapsed * 3 + idx) * 0.15;
+                }
+            });
+
+            // 3rd-Person Camera Follow (Adapts dynamically as player grows taller!)
+            const hScale = game.heightInches / 66;
+            const targetPos = playerMesh.position.clone();
+            targetPos.y += 2.35 * hScale;
+
+            if (game.inBattle) {
+                const sideOffset = 6.5 * Math.max(1, hScale * 0.7);
+                camera.position.lerp(
+                    new THREE.Vector3(sideOffset, targetPos.y + 1.5, -10.8),
+                    0.12
+                );
+                camera.lookAt(0, targetPos.y, -10.8);
+            } else {
+                const camDist = 9.5 + (hScale - 1) * 5.2;
+                const offsetX = Math.sin(camYaw) * Math.cos(camPitch) * camDist;
+                const offsetY = Math.sin(camPitch) * camDist + 2.2 * hScale;
+                const offsetZ = Math.cos(camYaw) * Math.cos(camPitch) * camDist;
+
+                const desiredCam = new THREE.Vector3(
+                    playerMesh.position.x + offsetX,
+                    Math.max(1.8, playerMesh.position.y + offsetY),
+                    playerMesh.position.z + offsetZ
+                );
+
+                if (game.shakeTimer > 0) {
+                    game.shakeTimer = Math.max(0, game.shakeTimer - dt);
+                    desiredCam.x += (Math.random() - 0.5) * 0.35;
+                    desiredCam.y += (Math.random() - 0.5) * 0.35;
+                }
+
+                camera.position.lerp(desiredCam, 0.16);
+                camera.lookAt(targetPos);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            rebuildStageQueue();
+            refreshFloorPadSigns();
+            syncPlayerVisualScale();
+            updateHUD();
+            animate();
+        };
+    </script>
+</body>
+</html>
